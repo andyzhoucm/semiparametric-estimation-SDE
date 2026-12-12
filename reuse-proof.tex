@@ -1,0 +1,104 @@
+\subsection{Uniform bounds for full-sample refits}
+\label{app:fs-transfer}
+
+\paragraph{Probability convention.}
+All probabilities are unconditional. The index set $\mathcal H_N$
+is deterministic. We do not condition on the fitted functions or on
+the event that they satisfy the nuisance bounds.
+
+\paragraph{Order of the operations.}
+Let $\mathcal E$ denote the event that all fitted
+pairs at the visited iterates belong to the prescribed realization
+sets. Its complement has probability at most $(T+1)\Delta_N$.
+On $\mathcal E$, pathwise,
+\[
+\max_{t\le T}|\mathbb G_N
+ [\psi_j(\cdot;\hat\theta_t,\hat\eta_{t})]|
+ \le \|\mathbb G_N\|_{\mathcal F_{1,N}}.
+\]
+The same inclusion holds for $m_{ij}$. If successive parameters are
+within $r_N$, the successive score differences belong to the
+two-pair class $\mathcal F_{3,N}$ below. If the terminal parameter
+is within $r$ of $\theta_0$, the centered difference belongs to
+$\mathcal G_{N}(r)$. These four inclusions are used in
+Lemmas~\ref{lemma:Bound of R t 1}, \ref{lemma:bound of E M,t},
+\ref{lemma:refined empirical process} and
+\ref{lemma:local empirical process around theta0}, respectively.
+The coupled and original empirical processes agree simultaneously
+on each fixed class whenever the coupled observations agree.
+One must take the supremum before inserting the fit. Reusing a
+function selected on the original sample as a fixed function of the
+coupled sample would be invalid.
+
+For clarity, the two-pair class has the same polynomial entropy
+order by taking two covers at half radius and, where needed,
+recentering a cover on the restricted set at twice the radius.
+Its variance bound uses only the two individual nuisance errors,
+as shown in Lemma~\ref{lemma:refined-F3-variance}. In particular no
+Lipschitz property of the fitted regression algorithm is needed.
+The localized class uses just one cover per coordinate.
+Consequently the coupling error, $b_N$, $u_N$ and the failure
+probabilities in those four lemmas do not change. The population
+remainders in Lemmas~\ref{lemma:expectation of nuaince error}
+and~\ref{lemma:expectation of ML error of m} integrate a fresh
+argument and hold for every admissible pair. The recursion can
+therefore be used on the intersection of the same events. In
+Lemma~\ref{lemma:theta-empirical-remainder} the terminal fit is
+inserted last. Lemma~\ref{lemma:theta-martingale-clt} involves only
+the oracle score, so the adaptedness of a fitted regression is never
+invoked.
+
+\begin{proposition}[A sufficient full-sample learner condition]
+\label{prop:series-fs}
+Let $\phi$ be a fixed bounded vector of functions of $Z$ with
+$Q=\E[\phi\phi^\top]\succ0$. Suppose $f(X;\theta)=
+\sum_{j=1}^d c_j(\theta)b_j(X)$ for fixed $d$, bounded $b_j$,
+and bounded coefficients and first derivatives. Assume that
+$\E[b_j(X)\mid Z]$ and $\E[\Delta Y/h\mid Z]$ belong to the
+span of $\phi$ with uniformly bounded coefficients. Under the
+process and sampling assumptions of the main theorems, full-sample OLS
+refits of both targets meet items 2 and 3 of
+Assumption~\ref{assumption:statistical-regularity} for suitable
+deterministic realization sets. The other assumptions of the
+theorems are retained.
+\end{proposition}
+
+\begin{proof}
+Use the class of $h$ times linear combinations of $\phi$ with
+coefficients in a fixed bounded ball, restricted to the stated
+$L^2$ neighborhood of the truth. Take the ball strictly larger than
+the uniform population coefficient bound. For the normalized
+regressions it suffices to estimate once the projections of $b_j$
+and $\Delta Y/h$. All refits are bounded linear combinations of
+these coefficients, uniformly over $\theta$, including data-selected
+iterates.
+
+The empirical Gram entries and bounded cross moments have variance $O((Nh)^{-1})$. Indeed, summing the mixing
+covariance bound over lags costs $O(1/h)$ per row. For the response,
+write $\Delta Y/h=h^{-1}\int_s^{s+h}b_u\,du+\Delta B/h$, where
+$b_u$ denotes the true drift. The first term is bounded and the same
+lag sum applies to the interval paths. The second contributes
+$O((Nh)^{-1})$ to the variance of the averaged moment by Brownian
+isometry with left-endpoint weights. No independence of the entire
+design and the response noise is used. Chebyshev's inequality and
+matrix inversion bound the failure probability by
+$O((\sqrt N h)^{-1})=o(1/\log N)$ at a sufficiently large constant
+times $N^{-1/4}$ for all coefficient errors jointly. Rescaling by
+$h$ gives item 2, on one event for the entire refitting path.
+
+For item 3, the maps from the parameter and the normalized
+coefficients into each score coordinate and matrix entry are
+pointwise Lipschitz with moduli bounded respectively by
+$C h(|\Delta Y|+h)$ and $C h^2$, using the bounded derivatives in
+Assumption~\ref{assumption:process-regularity}. Euclidean nets of
+the bounded finite-dimensional parameter sets give the claimed
+uniform covering bound. The same argument works for a uniform
+population projection error $o(N^{-1/4})$ on the normalized scale,
+by adding this error to the projection estimation bound.
+\end{proof}
+
+This verification permits nonlinear coefficient maps, for example
+$c_j(\theta)=\exp(-a_j\theta)$ for fixed $a_j$. The main
+argument itself requires no such expansion of $f$. Growing
+dictionaries, learned feature maps and unrestricted networks require
+their own complexity and realization bounds.

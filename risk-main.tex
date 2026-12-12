@@ -1,0 +1,114 @@
+\section{When separating observations increases estimation error}
+\label{sec:split-risk}
+
+We compare parameter risks in a scalar diffusion using the same
+left-point residuals as Algorithm~\ref{alg:iterative-dml}. These
+finite-sample comparisons do not invoke the asymptotic theorems.
+Write $h=1/N$ for a unit observation window and consider
+\begin{equation}\label{eq:risk-sde}
+ dY_t=\{-a\tanh Y_t+\theta_0D_t+g(Z_t)\}\,dt+\sigma_B\,dB_t,
+ \qquad a,\sigma_B>0 .
+\end{equation}
+Both regressions use the same feature vector $\phi(Z)$ including nonconstant
+functions and possibly an intercept. Put
+$V_i=\Delta Y_i/h+a\tanh Y_{ih}$, indexing intervals from zero.
+For the linear smoother $H$ taking training targets to predictions
+on the evaluation rows, write $R=I-H$ when both use the same sample.
+The score root is
+\[
+ \hat\theta_R=\frac{(RD)^\top RV}{\|RD\|^2}.
+\]
+In fact the refit at $\theta$ residualizes $V-\theta D$ and $D$.
+The undamped update with zero penalty reaches the root in one step.
+The comparison concerns this root. The general convergence theorems
+allow a positive vanishing penalty.
+
+\begin{proposition}[Cost of transferring two fitted regressions]
+\label{prop:fs-risk}
+Split the grid into equal sets $A,B$. Use OLS in each half with
+full-rank feature matrices $X_A,X_B$. Compare scoring each fit on
+its own half (IN) with scoring it on the opposite half (CF).
+Both use $N/2$ training rows per fit and pool the two scores.
+Let $H_j=X_j^\top X_j$, $d_j=H_j^{-1}X_j^\top D_j$, and define
+\[
+ S=\sum_{j=A,B}\|D_j-X_jd_j\|^2,\quad
+ b=d_A-d_B,\quad C=H_A+H_B,\quad U=b^\top Cb .
+\]
+For bounded continuous exogenous inputs independent of the entire
+Brownian path and continuous $g$,
+suppose $g=\phi^\top\beta$, $S/N$ stays bounded away from zero,
+and both $H_j/N$ are uniformly well conditioned with eigenvalues
+bounded above and away from zero. Conditional on the input paths,
+\begin{align*}
+ {\rm MSE}_{\rm IN}&=\frac{\sigma_B^2}{h S}+o(1),\\
+ {\rm MSE}_{\rm CF}&=\frac{\sigma_B^2}{h}
+ \frac{S+b^\top C(H_A^{-1}+H_B^{-1})Cb}{(S+U)^2}+o(1).
+\end{align*}
+If $U/S$ stays in a compact subinterval of $(0,2)$, CF has
+strictly larger RMSE for all sufficiently fine grids. When
+$H_A=H_B$, the leading MSE ratio is $(1+4u)/(1+u)^2$ with
+$u=U/S$. The excess arises even with a correctly specified drift
+dictionary.
+\end{proposition}
+
+\begin{proposition}[Different time splits on a stationary diffusion]
+\label{prop:time-risk}
+There exist bounded exogenous inputs to \eqref{eq:risk-sde} with
+a strictly stationary, exponentially absolutely regular joint state,
+a nonconstant drift nuisance and the four-term regression basis
+\[
+ \phi(z)=(1,z_1,z_1^2-1,z_2)^\top
+\]
+for which the following strict RMSE comparisons hold on a finite grid.
+Write $H$ for chronological halves and $O$ for the odd and even
+intervals. Write SAME for swapping the two fits within one trajectory,
+and IND for training them on an independent copy and evaluating on
+the opposite folds of the original trajectory. Then
+\[
+ \begin{aligned}
+ {\rm RMSE}_{\rm IN,H}&<{\rm RMSE}_{\rm SAME,H},\\
+ {\rm RMSE}_{\rm SAME,O}&<{\rm RMSE}_{\rm SAME,H},\\
+ {\rm RMSE}_{\rm SAME,O}&<{\rm RMSE}_{\rm IND,O},\\
+ {\rm RMSE}_{\rm SAME,H}&<{\rm RMSE}_{\rm IND,H}.
+ \end{aligned}
+\]
+Each comparison uses the same number of training observations per
+fit. More generally, for any prescribed finite list of even block
+counts, the same example can be chosen so that alternating the two
+folds over increasingly many blocks strictly lowers SAME risk, with
+odd/even interlacing best among these choices. The learner omits
+one interaction in both regressions.
+It uses a compact parameter interval and projects the root onto it.
+\end{proposition}
+
+Proofs are in Appendix~\ref{app:risk}. Proposition~\ref{prop:fs-risk}
+isolates variance. Proposition~\ref{prop:time-risk} isolates the
+effect of transferring coefficients fitted on a different part of a
+state trajectory. No monotone ranking over all block lengths follows.
+Neither result asserts a risk ordering for arbitrary neural networks
+or the validity of independent-fold inference for interlaced data.
+
+\paragraph{Size of the effect in the construction.}
+Table~\ref{tab:phase-risk} evaluates the limiting expressions in
+Appendix~\ref{app:risk}. Each entry is the square root of an
+integrated squared slope error, in parameter units. These are
+phase integrals for the example. They are separate from the
+Monte Carlo results in Section~\ref{sec:experiments}.
+\begin{table}[htbp]
+\centering
+\caption{Illustrative limiting RMSE with two folds and a missing
+interaction. The number of blocks varies, while the number of folds
+remains two.}\label{tab:phase-risk}
+\begin{tabular}{lrrr}
+\toprule
+Blocks & IN & SAME & IND\\
+\midrule
+2 & 0.00118 & 0.01316 & 0.07629\\
+4 & 0.00359 & 0.00567 & 0.07498\\
+10 & 0.00403 & 0.00433 & 0.07477\\
+20 & 0.00409 & 0.00416 & 0.07474\\
+Odd/even & 0.00411 & 0.00411 & 0.07473\\
+\bottomrule
+\end{tabular}
+\end{table}
+
