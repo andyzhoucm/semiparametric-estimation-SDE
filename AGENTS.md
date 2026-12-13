@@ -1,11 +1,5 @@
 # 当前服务器任务
 
-先阅读 [已有结果](results/README.md) 和 [增量计划](followup/README.md)。原 3,630 项 SDE 已归档，勿默认调用 run_all.sh、重跑 CF 或重复启动独立 HVAC。不要覆盖 results 下的历史数据。
+阅读 [合并运行说明](followup/COMBINED.md) 和 [归档结果](results/README.md)。在原 py312 环境和仓库根目录执行 `bash run_combined.sh`。只有明确要求从头复现时运行 run_all.sh。保留旧 SDE 执行器、结果和原 HVAC 工作区。不要重复启动旧实验或模拟器。
 
-在仓库根目录使用已通过 CUDA 检查的训练环境。先用 --plan 检查 230 个轨迹任务，正式执行如下。
-
-```bash
-OUT=/root/sde-confirm-v1 GPU_WORKERS=4 DEVICE=cuda bash run_followup.sh
-```
-
-中断后同命令续跑。保留全部种子、边界估计和失败记录。核对 raw 文件、decision.csv、summary.csv 和 paired.csv。分开报告独立复核与旧轨迹筛选，列出最佳 Joint 配置和配对区间。冒烟测试不得作为论文证据。未经明确要求不修改论文或发布新结果。
+核对 230 个 SDE 轨迹和 25 个 HVAC 训练任务。等待主日志 DONE 并检查 /root/dml-combined-v1/dml_report.zip。中断后同命令续跑。报告各历史对照的逐组配对差，区分固定轮数、最小 score 和历史参数重评。不得丢弃失败结果或将冒烟测试用作论文证据。未经明确要求不修改论文和发布新结果。

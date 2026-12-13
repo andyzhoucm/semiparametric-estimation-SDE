@@ -4,15 +4,17 @@
 
 沿一条轨迹同时估计机理参数和未知加性漂移。每次 Gauss–Newton 更新前，使用全部区间重新拟合残差和漂移导数的条件均值。论文中的数值实验和数值附录保留自[上一版](https://github.com/andyzhoucm/semiparametric-estimation-dynamic-systems/tree/13434a14866f3266a518dc0e05a21809fa7f58ea)，其中的数字来自旧版分折算法。这里的脚本生成新版实验，运行后不会改写论文。
 
-## 当前进度与补跑入口
+## 一键续跑 SDE 与 HVAC 历史消融
 
-已归档 [3,630 项 SDE 结果与论文取舍](results/README.md)。在已有 CUDA 训练环境中，运行以下命令完成 [增量实验](followup/README.md)。
+已归档 [3,630 项 SDE 结果与论文取舍](results/README.md)。在原 A800 的 py312 环境与仓库根目录执行
 
 ```bash
-OUT=/root/sde-confirm-v1 GPU_WORKERS=4 DEVICE=cuda bash run_followup.sh
+nohup bash run_combined.sh > /root/dml-combined.log 2>&1 &
 ```
 
-该入口只执行 150 条新轨迹的独立复核和 80 条旧轨迹的新正则化拟合，自动续跑并汇总。不会启动 HVAC。确认标签和未达标结果见输出目录 decision.csv。下文保留原实验的复现说明。
+[合并运行说明、依赖与五组消融设计](followup/COMBINED.md) · [原 SDE 补跑计划](followup/README.md)
+
+默认复用 /root/sde-confirm-v1 和 /root/hvac-l2-v1/hvac。并行处理 230 个 SDE 任务与 25 个 HVAC 任务，自动跳过已完成工作。主日志出现 DONE 后取 **/root/dml-combined-v1/dml_report.zip**。只预览可用 `bash run_combined.sh --plan`。下文为从头复现旧版的说明。
 
 ## 原版完整实验（从头复现时使用）
 
