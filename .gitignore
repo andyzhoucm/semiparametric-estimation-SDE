@@ -9,5 +9,10 @@ build/
 *.synctex.gz
 *.pdf
 *.fmu
-results/
+/results/*
+!/results/formal/
+!/results/analysis/
+!/results/pilots/
+!/results/README.md
 runs/
+/results/formal/*/
