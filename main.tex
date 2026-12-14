@@ -11,7 +11,7 @@
 \usepackage{algpseudocode}
 \usepackage{natbib}
 \usepackage{xcolor}
-\usepackage[colorlinks=true,citecolor=blue,linkcolor=blue,urlcolor=blue]{hyperref}
+\usepackage[colorlinks=true,citecolor=blue!45!black,linkcolor=blue!45!black,urlcolor=blue!45!black]{hyperref}
 
 \theoremstyle{plain}
 \newtheorem{theorem}{Theorem}
@@ -37,26 +37,40 @@
 \DeclareMathOperator*{\argmin}{arg\,min}
 \DeclareMathOperator*{\argmax}{arg\,max}
 
-\title{Orthogonal Semiparametric Inference for Structural Parameters in Stochastic Dynamical Systems}
+\title{Iterative DML for Structural Parameters\\in Stochastic Dynamical Systems}
 \author{}
 \date{}
 
+\makeatletter
+\newcommand{\inputrows}[1]{\@@input #1.tex }
+\makeatother
+\setlength{\belowcaptionskip}{5pt}
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.75}
 \begin{document}
 \maketitle
 
 \begin{abstract}
-We study estimation of a structural parameter in the drift of a
-stochastic differential equation from a single discretely observed path.
-An unknown additive function of observed covariates enters the drift.
-We regress the left-point residual and the derivative of the parametric
-drift on these covariates. Both regression targets depend on the candidate
-parameter. A Gauss--Newton iteration refits both regressions on the entire
-path at each step. We derive a bound for the terminal score and a Gaussian
-limit as the sampling interval decreases and the observation horizon grows.
-The proof controls the joint class of scores and matrix entries under
-absolute regularity. A diffusion example with linear regression shows how
-temporal splitting can increase finite-sample mean squared error.
-
+This paper extends double/debiased machine learning (DML) to the
+estimation of structural parameters in stochastic dynamical systems
+from a single discretely observed trajectory. The drift combines a
+mechanistic model with an unknown function of covariates that may be
+correlated with the system input. When the mechanistic model is
+nonlinear in its parameters, the nuisance functions generally depend
+on the parameter being estimated. The proposed method, iterative DML,
+refits these functions on the full trajectory before each Gauss--Newton
+update. Under suitable conditions, we establish local convergence of
+the iteration in terms of the empirical score and derive an asymptotic
+linear representation and a Gaussian limit for the resulting estimator.
+The analysis accounts for numerical integration error. A theoretical
+example and a simulation show that cross-fitting on consecutive time
+blocks can increase parameter error even at fixed training size.
+In three nonlinear models, iterative DML estimates the structural
+parameter with relative root mean squared errors of 2.00--2.31\%.
+We also give an approximate confidence interval and assess its coverage.
+In five building configurations, iterative DML predicts cumulative heating responses with a mean root
+mean squared error of 0.029~K.
 \end{abstract}
 
 \noindent\textbf{Keywords:} semiparametric inference; stochastic differential equations;
@@ -66,113 +80,98 @@ iterative estimation.
 \section{Introduction}
 \label{sec:introduction}
 
-Many dynamical systems combine a mechanistic component, whose functional form is specified by scientific knowledge, with additional effects whose functional forms are unknown or difficult to specify parametrically. We study estimation of a finite-dimensional structural parameter in the drift of a stochastic differential equation when an additional drift component is an unknown function of observed covariates. We observe a single trajectory over an increasing time horizon at a decreasing sampling interval.
+Many stochastic dynamical systems admit a mechanistic description of
+how an input affects the evolution of the system, even when the effects
+of other variables are poorly understood. Consider a response $Y_t$
+whose drift takes the form
+\[
+    f(Y_t,D_t,Z_t;\theta_0)+g(Z_t).
+\]
+The mechanistic model specifies $f$ up to a finite-dimensional parameter
+$\theta_0$, while the unknown function $g$ may depend on a
+high-dimensional vector of covariates $Z_t$. The central problem is
+to estimate $\theta_0$ and quantify its uncertainty from a single
+discretely observed trajectory when the input $D_t$ is correlated
+with $Z_t$.
 
-Parameter estimation for deterministic differential equations has been studied through generalized profiling and smoothing \citep{ramsay2007parameter}, sieve and spline methods for semiparametric ODEs \citep{xue2010sieve,xue2019semiparametric}, and iterative gradient matching \citep{niu2016fast}. Other approaches use manifold-constrained Gaussian processes \citep{yang2021magi}, kernel ODE methods
-\citep{dai2022kernelode}, Green's matching \citep{tan2024greens}, and
-functional-moment methods for collections of discretized curves
-\citep{shao2025ode}. Recent work also considers mixed-effects extensions
-of manifold-constrained Gaussian processes \citep{zhao2026magime} and
-hybrid neural differential-equation models \citep{zou2024hybrid}. Related
-semiparametric constructions have been developed for PDE models and
-neural operators \citep{chen2025deep,hess2026debiased}. These contributions
-address important estimation and modelling problems, but their targets and
-statistical constructions differ from the orthogonal score for a
-Brownian-driven system considered here.
+Consider a room heated by a thermostat. As outdoor temperature falls,
+heat loss through the building envelope increases \citep{bacher2011heat}.
+The thermostat responds by calling for more heat. This feedback makes
+it difficult to separate the effects of heating and weather in records
+of routine operation \citep{kim2016closedloop}. To predict what happens
+when the heating input changes at a fixed outdoor temperature, we need
+to estimate the effect of heating separately.
 
-Inference for discretely observed diffusions includes contrast estimation,
-transition-density approximation, and local asymptotic normality
-\citep{kessler1997ergodic,aitsahalia2002discrete,gobet2002lan}. Semiparametric
-extensions include pseudo-likelihood methods for diffusion models with
-unspecified components \citep{kristensen2010pseudo} and SDE-based models
-for latent rates in longitudinal data \citep{zhu2011semiparametric}.
-High-frequency continuous-time regression has also been studied with
-infinite-dimensional nuisance components and shrinking observation
-intervals \citep{li2017adaptive,bu2023uniform}. More recent work considers
-nonparametric drift estimation from multiple diffusion paths
-\citep{comte2025drift}, deep-network drift estimation
-\citep{ogakoike2024drift}, high-frequency mixed-effects SDEs
-\citep{delattre2025quasi}, and two-stage inference for regime-switching
-jump diffusions \citep{cheng2026twostage}. Our target is different: we
-estimate a finite-dimensional parameter in the drift while allowing an
-unknown additive component, using conditional expectations of discretely
-observed increments rather than a transition likelihood or a direct
-nonparametric drift estimator.
+The role of the mechanistic model is especially clear in the partially
+linear case. Suppose that $f(X_t;\theta)=q(X_t)^\top\theta$, where
+$X_t=(Y_t,D_t,Z_t)$ and $q$ is known. For an observation interval of
+length $h$, write $\Delta Y_t=Y_{t+h}-Y_t$. The conditional mean of
+the left-endpoint residual then satisfies
+\[
+ E[\Delta Y_t-hq(X_t)^\top\theta\mid Z_t]
+ = E[\Delta Y_t\mid Z_t]-hE[q(X_t)\mid Z_t]^\top\theta .
+\]
+Both conditional means on the right can be fitted once. After
+residualizing the increments and regressors, a linear estimating
+equation gives the parameter estimate without further fitting or
+iteration. This is the partialling-out construction of
+\citet{robinson1988root} and \citet{chernozhukov2018double} applied
+to the discretized model.
 
-The score construction is connected to the partialling-out approach in
-semiparametric regression \citep{robinson1988root} and to the general
-influence-function correction for estimated conditional expectations
-\citep{newey1994asymptotic}. Double/debiased machine learning (DML)
-combines Neyman-orthogonal scores with cross-fitting to control regularization
-bias and overfitting in flexible nuisance estimation
-\citep{belloni2014inference,chernozhukov2018double,neweyrobins2017crossfit}.
-The subsequent literature has developed higher-order orthogonality
-\citep{mackey2018orthogonal}, regularized orthogonal learning for nonlinear
-semiparametric models \citep{chernozhukov2018plugin,nekipelov2022roml},
-locally robust moments and automatic debiasing
-\citep{chernozhukov2022locallyrobust,chernozhukov2022automatic}, neural and
-forest-based Riesz learners \citep{chernozhukov2022riesznet}, and general
-orthogonal statistical learning \citep{foster2023orthogonal}. For a broad
-review of the DML framework and its applications, see
-\citet{ahrens2026introduction}. 
-In partially nonlinear regression, profile least squares also updates
-the fitted nonparametric component as the parameter varies
-\citep{linie2008}. A key feature of our model is that the conditional-expectation nuisance
-targets are indexed by the structural parameter. In the standard DML score
-formulation, the derivative with respect to the target parameter is taken
-with the nuisance argument held fixed. Here, the nuisance targets themselves
-change with the candidate parameter, so we differentiate the composed
-population score and retain the derivatives of the conditional-expectation
-targets. Parameter-dependent nuisance functions have also been considered
-in localized debiased machine learning (LDML)
-\citep{kallus2024localized}. LDML localizes around a preliminary parameter
-and holds the resulting nuisance fit fixed in the final estimating
-procedure. Here we use the derivative of the conditional residual mean
-to form the score and refit both conditional means after each update.
-This calculation concerns population regression targets. It does not
-require differentiating through the numerical training procedure.
+In many applications, however, the governing equations are nonlinear
+in the parameters of interest. For example, the Arrhenius rate law
+places the activation energy in an exponential
+\citep{helzel2000detonation}, while the Michaelis--Menten law places
+the half-saturation constant in the denominator of the reaction rate
+\citep{segel1989quasi}. In both examples, changing $\theta$ changes the residual
+$\Delta Y_i-h f(X_i;\theta)$ and generally also changes the derivative
+of $f$. Two regressions fitted once at the outset no longer suffice.
 
-DML has also been adapted to dependent observations, including dynamic
-treatment effects \citep{lewis2021dynamic,bodory2022dynamic}, weakly
-dependent dynamic panels \citep{semenova2023dynamicpanel,wuxiao2026dynamic},
-impulse-response functions \citep{ballinari2024semiparametric}, and time-series
-inference \citep{yu2026dynamic,ciganovic2026timeseries}. These methods address
-causal or time-series estimands. For an ergodic diffusion,
-\citet{nishiyama09} studies semiparametric estimating equations with
-an unknown diffusion coefficient. Our unknown function enters the drift,
-so that changes in the candidate parameter also change the response
-in the nuisance regression.
+In profile estimation, each candidate value of $\theta$ gives a new
+estimate of the unknown function $g$ \citep{linie2008}. Here the same trajectory
+determines both the regression fits and the subsequent parameter
+updates. Our analysis addresses three aspects of this dependence.
 
-We use all intervals of one path for both fitting and evaluation.
-One approach to inference without sample splitting uses algorithmic
-stability \citep{chen2022stable}. For partially linear regression with
-dependent observations, see \citet{brown2024dependent}. We instead impose
-a uniform entropy bound on a deterministic class indexed jointly by the
-parameter and admissible nuisance functions, as in the framework of
-\citet{belloniz}. This permits evaluation at data-dependent iterates.
-The blocking argument accounts for the shrinking time between observations.
+\paragraph{Double machine learning for stochastic dynamical systems.}
+Orthogonal scores allow inference on structural parameters in the
+presence of flexible nuisance estimates
+\citep{chernozhukov2018double,chernozhukov2022locallyrobust,chernozhukov2022automatic}.
+Related methods address dynamic treatment effects and dependent panels
+\citep{lewis2021dynamic,semenova2023dynamicpanel,ballinari2024semiparametric}.
+For a nonlinear drift, the residual to be learned changes with the
+candidate parameter. We extend DML to this setting by accounting for
+the derivative of the nuisance target in an orthogonal score for a
+single discretely observed trajectory.
 
-Our analysis addresses three questions. First, how does the additive
-drift affect identification of the structural parameter in a discretely
-observed SDE? The relevant matrix is the second moment of the drift
-derivative after conditional centering, scaled by $\Delta t_N^2$.
-Second, how does refitting enter the iteration? We differentiate the
-composed population score and bound the discrepancy between its
-Jacobian and the Gauss--Newton matrix. Third, how accurately must the
-iteration solve the empirical equation for inference? We bound the
-terminal score and derive an asymptotic linear representation and a
-Gaussian limit, accounting for dependence and discretization.
-Section~\ref{sec:split-risk} examines the cost of splitting in a
-separate finite-sample example.
+\paragraph{Convergence and inference for iterative DML.}
+Classical DML permits an approximate solution of a nonlinear score
+equation subject to a tolerance \citep[Definitions 3.1 and 3.2]{chernozhukov2018double}.
+Semiparametric estimating equation theory likewise studies the
+distribution of a root \citep{nishiyama09}. Localized DML fits
+parameter-dependent nuisance functions at a preliminary estimate
+\citep{kallus2024localized}. These results leave open whether repeated
+nuisance refits and Gauss--Newton updates attain the accuracy required
+for inference. Under suitable conditions, we prove that iterative DML
+drives the empirical score below its stochastic scale
+(Theorem~\ref{theorem:terminal-score-convergence}) and establish
+asymptotic linearity and normality of the terminal estimate
+(Theorem~\ref{theorem:theta-asymptotic-normality}). The analysis
+includes the error of left-endpoint numerical integration.
 
-The remainder of the paper is organized as follows. Section~\ref{sec:model}
-introduces the model and sampling scheme. Section~\ref{sec:orthogonal-score}
-presents the score and estimator. Section~\ref{sec:main-results} gives the
-assumptions and theoretical results, and Section~\ref{sec:experiments}
-reports the numerical studies. Proofs and implementation details are given
-in the appendix.
+\paragraph{Cross-fitting and reuse of a single trajectory.}
+Inference without cross-fitting can be justified by algorithmic
+stability \citep{chen2022stable,cao2025neighborhood} or by controlling
+empirical processes over the fitted function class
+\citep{belloniz,brown2024dependent,chenchiang2026}. We use the latter
+approach to control the scores along the iteration as the time between
+observations shrinks. Validity of full-sample inference alone does
+not determine the cost of splitting. We show that transferring
+regressions between consecutive blocks can increase parameter error
+at fixed training size (Appendix~\ref{sec:split-risk}) and measure
+how this cost falls as the folds alternate more frequently
+(Section~\ref{sec:block-study}).
 
-\section{Model and Statistical Setup}
+\section{Model and statistical setup}
 \label{sec:model}
 
 Let $Y_t$ be a scalar response process, $D_t$ an input process, and
@@ -253,7 +252,7 @@ $s$ but may depend on $N$ through $\Delta t_N$.
 We retain the temporal ordering of these intervals. The two regressions
 and the estimating equation use the same observations.
 
-\section{Orthogonal Score and Iterative Estimation}
+\section{Orthogonal score and iterative DML}
 \label{sec:orthogonal-score}
 \label{sec:estimation}
 
@@ -273,9 +272,8 @@ from this approximation is retained in the theoretical analysis and
 shown to be negligible under the conditions below. We then subtract
 the conditional expectations given $Z_s$ from the left-point
 integrated equation and from its parameter derivative. This is the
-partialling-out construction of Robinson (1988), used here to form an
-orthogonal score in the DML framework
-\citep{robinson1988root,chernozhukov2018double}.
+partialling-out construction of \citet{robinson1988root}, used here to
+form an orthogonal score \citep{chernozhukov2018double}.
 
 For each $\theta\in\Theta$, define the nuisance functions
 $\eta_0(z;\theta)=(\varepsilon_0(z;\theta),G_0(z;\theta))$ by
@@ -322,10 +320,8 @@ proved in Appendix~\ref{appendix:neyman-orthogonality}.
 The nuisance targets depend on $\theta$ through the structural
 drift. Accordingly, we differentiate the composed population score
 $\theta\mapsto\mathbb E_{P_N}[\psi(W_s;\theta,\eta_0(\cdot;\theta))]$.
-Unlike the fixed-nuisance derivative in the usual DML formulation
-\citep{chernozhukov2018double,neweyrobins2017crossfit,mackey2018orthogonal,
-chernozhukov2022locallyrobust,ahrens2026introduction}, this derivative
-also differentiates the conditional-expectation targets. This gives
+Holding the nuisance argument fixed would omit the change in the
+regression targets. Differentiating both targets gives
 \begin{equation}
 \label{eq:nuisance-target-derivatives}
 \nabla_\theta\varepsilon_0(z;\theta)=-G_0(z;\theta),
@@ -359,11 +355,20 @@ J(\theta)=M(\theta)+\mathcal R_J(\theta).
 The expression for $\mathcal R_J(\theta)$ and its derivation are given
 in Appendix~\ref{appendix:jacobian-proof}.
 
-At step $t$, the regression responses are evaluated at $\hat\theta_t$.
-The data remain fixed throughout the iteration.
+\paragraph{Fitting without cross-fitting.}
+At step $t$, iterative DML evaluates both regression targets at
+$\hat\theta_t$. Algorithm~\ref{alg:iterative-dml} uses every interval
+both to fit these regressions and to evaluate the score. This choice
+avoids transferring fits between time blocks with potentially different
+state coverage. It comes at a cost. We require uniform control over the
+joint score class in Assumption~\ref{assumption:statistical-regularity}
+because the fitted functions and the observations used to score them
+are dependent. Appendix~\ref{sec:split-risk} gives finite-sample risk
+comparisons and Section~\ref{sec:block-study} reports the corresponding
+time-block experiment.
 
 \begin{algorithm}[H]
-\caption{Iterative estimation from a single trajectory}
+\caption{iterative DML on a single trajectory}
 \label{alg:iterative-dml}
 \begin{algorithmic}[1]
 \Require $W_1,\ldots,W_N$, initial value $\hat\theta_0$, ridge $\lambda_N$ and horizon $T$.
@@ -380,7 +385,7 @@ The data remain fixed throughout the iteration.
 \end{algorithmic}
 \end{algorithm}
 
-\section{Assumptions and Main Results}
+\section{Assumptions and main results}
 \label{sec:main-results}
 
 \subsection{Notation}
@@ -416,7 +421,6 @@ requirements defining this class are stated in
 Assumption~\ref{assumption:statistical-regularity}. Write
 $\hat\eta_N(\cdot;\theta)$ for the pair fitted to all $N$ intervals
 at $\theta$. Thus $\hat\eta_t=\hat\eta_N(\cdot;\hat\theta_t)$.
-Any training randomness is fixed across candidate values.
 The regressions take $Z$ as input. The index $\theta$ specifies the responses. Define
 \[
 \Theta_{N}^{\mathrm{good}}
@@ -630,8 +634,7 @@ Algorithm~\ref{alg:iterative-dml} defines the estimator through a
 finite sequence of Gauss--Newton updates with nuisance
 refitting at every step. The following theorem gives an explicit
 iteration horizon and establishes convergence of the empirical score
-produced by this algorithm, rather than assuming that an abstract root
-of the estimating equation has already been computed.
+along the computed sequence of estimates.
 
 \begin{theorem}[Terminal empirical-score convergence]
 \label{theorem:terminal-score-convergence}
@@ -680,14 +683,16 @@ o_P\left(N^{-1/2}\Delta t_N^{3/2}\right).
 
 The theorem shows that the repeated nuisance refitting and
 Gauss--Newton updates drive the empirical score
-below its stochastic scale $N^{-1/2}\Delta t_N^{3/2}$ after an explicit
-number of iterations. This is an algorithm-specific guarantee: the
-standard DML theory of \citet{chernozhukov2018double} and the localized
-procedure of \citet{kallus2024localized} provide inference for their
-respective score-based estimators, but do not analyze this
-full-sample Gauss--Newton iteration with refitting at each step.
+below its stochastic scale $N^{-1/2}\Delta t_N^{3/2}$ under local
+initialization. For nonlinear scores, standard and localized DML take as a
+starting point an estimator that solves the empirical estimating
+equation to a prescribed tolerance
+\citep{chernozhukov2018double,kallus2024localized}. This is a condition
+on the accuracy of the numerical solution. Here we prove that the
+Gauss--Newton updates attain the required accuracy even as the
+nuisance functions are refitted at every step.
 
-\subsection{Asymptotic Normality}
+\subsection{Asymptotic normality}
 
 Write
 \[
@@ -762,263 +767,9 @@ interval and serial dependence along a single trajectory. For the independent-ob
 \citep{chernozhukov2018double,kallus2024localized}. Related dependent-data DML methods address
 different dynamic and causal estimands
 \citep{lewis2021dynamic,semenova2023dynamicpanel,ballinari2024semiparametric}.
-The proof is given in the appendix.
+Appendix~\ref{app:normal-proof} gives the proof.
 
-\input{risk-main}
-
-\paragraph{Scope of the numerical results.}
-The following section and the numerical appendix retain the experiments
-from the earlier cross-fitted version. References there to
-Algorithm~\ref{alg:iterative-dml} refer to its earlier split-sample
-implementation. These results do not evaluate the full-sample refits.
-The revised implementation is available at
-\url{https://github.com/andyzhoucm/semiparametric-estimation-SDE}.
-
-\section{Numerical Experiments}
-\label{sec:experiments}
-
-We report two finite-sample studies. The first compares iterative DML
-with a localized frozen-nuisance estimator in a nonlinear scalar SDE.
-The second evaluates parameter estimation on the BESTEST Air building
-benchmark, comparing iterative DML with single-step DML and a neural
-ODE baseline. All DML integrals use the left-point Euler rule.
-
-\subsection{Nonlinear scalar SDE: iterative DML versus LDML}
-\label{sec:experiment-scalar}
-
-\paragraph{Data-generating process.}
-We consider the nonlinear scalar-response model
-\begin{equation}
-\label{eq:scalar-experiment-sde}
-\begin{aligned}
-dY_t={}&
--4\exp\!\left\{
--\frac{\theta_0}
-{0.008314(300+20\tanh Z_{1,t})}
-\right\}
-\left(0.6Y_t+0.15Y_t^3-D_{1,t}\right)\,dt\\
-&+\left\{0.35\sin(Z_{1,t})+0.20\tanh(Z_{2,t})\right\}\,dt
-+0.1\,dB_t,
-\end{aligned}
-\end{equation}
-with true parameter $\theta_0=2$. The drift is nonlinear in both
-$Y_t$ and $\theta_0$. Both procedures use the same simulated trajectory
-pairs. Only $D_{1,t}$ and $Z_{1,t},Z_{2,t}$ enter the displayed drift,
-and the Brownian motion driving $Y_t$ is independent of the processes
-driving $D_t$ and $Z_t$.
-
-For each sample size
-\[
-N\in\{2{,}000,\;5{,}000,\;7{,}000,\;10{,}000\},
-\]
-we use the observation interval
-\begin{equation}
-\label{eq:scalar-experiment-step}
-\Delta t_N=0.01\left(\frac{N}{2{,}000}\right)^{-0.34}.
-\end{equation}
-Each Monte Carlo replication contains two independently generated
-trajectories, with $N/2$ increments per trajectory. We run 50
-replications at each sample size. The two procedures are evaluated on
-the same trajectory pairs.
-
-\paragraph{LDML comparator.}
-The comparator follows the localization principle of
-\citet{kallus2024localized}. In each fold, a pilot parameter is estimated
-on an initial chronological block of the training trajectory. At this
-value, the two nuisance regressions are fitted on a later block, with a
-subsequent validation block used for epoch selection, and then held
-fixed. The final parameter minimizes the squared frozen score over
-$[0.1,8]$ on the other trajectory; when multiple score roots are present,
-we select the one closest to the mean pilot estimate. The two trajectory
-roles are swapped across folds, and one-time-unit embargoes separate
-adjacent chronological blocks.
-
-The simulation and estimation code is available in the repository:
-\href{https://github.com/andyzhoucm/semiparametric-estimation-dynamic-systems/blob/main/experiments/scalar_y_z2/matched_generator.py}{state-process simulator},
-\href{https://github.com/andyzhoucm/semiparametric-estimation-dynamic-systems/blob/main/experiments/scalar_y_z2/smooth_simulator.py}{trajectory wrapper},
-\href{https://github.com/andyzhoucm/semiparametric-estimation-dynamic-systems/blob/main/experiments/scalar_y_z2/monte_carlo.py}{iterative DML},
-\href{https://github.com/andyzhoucm/semiparametric-estimation-dynamic-systems/blob/main/experiments/scalar_y_z2/legacy_core.py}{score and nuisance routines}, and
-\href{https://github.com/andyzhoucm/semiparametric-estimation-dynamic-systems/blob/main/experiments/scalar_y_z2/ldml_monte_carlo.py}{LDML comparator}.
-
-\paragraph{Metric and results.}
-The relative RMSE is
-\[
-\operatorname{RelRMSE}
-=
-100\,
-\frac{
-\left\{R^{-1}\sum_{r=1}^{R}
-(\widehat\theta_{r,N}-\theta_0)^2\right\}^{1/2}
-}{|\theta_0|},\qquad R=50.
-\]
-We also compare the empirical distribution of the normalized iterative-DML
-estimates with the standard normal distribution. Let
-\[
-(s_N^{\mathrm{MC}})^2=\frac{1}{R-1}\sum_{r=1}^{R}
-(\widehat\theta_{r,N}-\overline{\widehat\theta}_N)^2,
-\qquad
-\widetilde\theta_{r,N}=\frac{\widehat\theta_{r,N}-\theta_0}{s_N^{\mathrm{MC}}},
-\]
-where $s_N^{\mathrm{MC}}$ is the Monte Carlo sample standard deviation.
-We report the 2-Wasserstein distance
-$W_2(\widehat F_N,\mathcal N(0,1))$, where $\widehat F_N$ is the
-empirical distribution of
-$\widetilde\theta_{1,N},\ldots,\widetilde\theta_{R,N}$. The normalization
-uses the Monte Carlo sample standard deviation rather than the
-theoretical covariance normalizer $\sigma_N$ in
-Theorem~\ref{theorem:theta-asymptotic-normality}.
-
-\begin{table}[htbp]
-\centering
-\caption{Nonlinear scalar-SDE Monte Carlo results. Relative RMSE is in percent; $W_2$ is the distance of the normalized iterative-DML estimates to $\mathcal N(0,1)$.}
-\label{tab:scalar-dml-ldml}
-\small
-\begin{tabular}{r r r r}
-\toprule
-$N$ & Iterative DML RelRMSE & LDML RelRMSE & Iterative DML $W_2$\\
-\midrule
-2,000  & 15.26 & 150.17 & 0.374\\
-5,000  & 10.15 & 113.57 & 0.348\\
-7,000  & 9.58  & 104.36 & 0.216\\
-10,000 & 6.78  & 109.88 & 0.168\\
-\bottomrule
-\end{tabular}
-\end{table}
-
-The iterative-DML relative RMSE decreases from 15.26\% to 6.78\% as
-$N$ increases. Its $W_2$ distance decreases from 0.374 to 0.168. The
-LDML comparator has a larger relative RMSE at each sample size.
-
-\subsection{HVAC parameter estimation on BESTEST Air}
-\label{sec:experiment-hvac}
-
-\paragraph{Structural model and left-point design.}
-The second experiment uses the single-zone BESTEST Air building
-simulation benchmark from ASHRAE Standard 140
-\citep{ashrae2020standard140}. At each five-second observation interval,
-let $\Delta Y_i$ denote the indoor-temperature increment and define
-\[
-D_i
-=5\left(
-Q_{i,\ell},
-H_{1,i,\ell},
-\ldots,
-H_{6,i,\ell}
-\right)^\top
-\in\mathbb R^7,
-\]
-where $Q_{i,\ell}$ is the left-endpoint heating-power input and
-$H_{1,i,\ell},\ldots,H_{6,i,\ell}$ are the historical heating-input
-averages over the windows $[0,1]$, $[1,2]$, $[2,5]$, $[5,10]$,
-$[10,20]$, and $[20,30]$ minutes, respectively. The structural model is
-\begin{equation}
-\label{eq:hvac-experiment-model}
-\Delta Y_i=D_i^\top\theta_0+\varepsilon_i(Z_i),
-\end{equation}
-where $Z_i$ contains the weather, occupancy, lighting, and plug-load
-covariates. The structural regressors are evaluated at the left endpoint
-of each five-second interval.
-
-\paragraph{Stage 1 reference calibration.}
-For each configuration, a seven-dimensional reference vector is
-calibrated from paired A/B intervention simulations over ten
-predetermined environment slots. Each slot contains six heating-pulse
-windows, four intervention doses, and two deterministic repeats,
-producing 480 paired records per configuration. Within each environment,
-the seven left-point design columns are fitted by no-intercept,
-rank-seven SVD least squares. The reference vector
-$\theta_{\mathrm{ref},s}$ is the equal-weight average of the
-environment-specific estimates. The Stage 1 protocol and code are
-available in the repository:
-\href{https://github.com/andyzhoucm/semiparametric-estimation-dynamic-systems/blob/main/experiments/hvac_dt5/STAGE1.md}{calibration protocol},
-\href{https://github.com/andyzhoucm/semiparametric-estimation-dynamic-systems/blob/main/experiments/hvac_dt5/code/src/stage1/collect.py}{intervention collection}, and
-\href{https://github.com/andyzhoucm/semiparametric-estimation-dynamic-systems/blob/main/experiments/hvac_dt5/code/src/stage1/full_analysis.py}{reference estimation}.
-
-\paragraph{Stage 2 data and estimators.}
-Stage 2 uses natural thermostat-operation records. Each one-day
-trajectory is initialized and warmed for three days before recording.
-We retain active-heating five-second intervals and include the five
-configurations with at least 44,000 such intervals; the numbers of
-intervals and recording days are reported in
-Table~\ref{tab:hvac-dml-seed}. For iterative DML, we use the
-trajectory-level folds in Algorithm~\ref{alg:iterative-dml}. Since the
-structural model is linear in $\theta$, the gradient target is
-parameter-independent: its out-of-fold estimate $\widehat G$ is held
-fixed, while the residual nuisance is re-estimated at each update. The
-fold-specific estimates are combined with equal weights.
-
-The single-step DML comparator estimates
-$m(Z)=\mathbb E[D\mid Z]$ and
-$\ell(Z)=\mathbb E[\Delta Y\mid Z]$ out of fold, then solves one
-weighted least-squares regression of $\Delta Y-\ell(Z)$ on
-$D-m(Z)$. Its outcome nuisance uses the dense external-history input;
-the iterative-DML residual nuisance uses the archived sparse-history
-input. The neural ODE jointly estimates the seven structural
-coefficients and a background component by minimizing trajectory
-prediction error on nonoverlapping 300-second shooting windows, using
-five-second Heun integration. Network architectures and training
-settings are given in Appendix~\ref{appendix:numerical-details}.
-
-The Stage 2 data-generation and estimation code is available in the
-repository:
-\href{https://github.com/andyzhoucm/semiparametric-estimation-dynamic-systems/blob/main/experiments/hvac_dt5/code/src/stage2/generate.py}{natural-operation data generation},
-\href{https://github.com/andyzhoucm/semiparametric-estimation-dynamic-systems/blob/main/experiments/hvac_dt5/code/src/stage2/cold_refit.py}{iterative DML fitting},
-\href{https://github.com/andyzhoucm/semiparametric-estimation-dynamic-systems/blob/main/experiments/hvac_dt5/code/src/stage2/g_only.py}{gradient nuisance},
-\href{https://github.com/andyzhoucm/semiparametric-estimation-dynamic-systems/blob/main/experiments/hvac_dt5/code/run_single_step.py}{single-step DML}, and
-\href{https://github.com/andyzhoucm/semiparametric-estimation-dynamic-systems/blob/main/experiments/hvac_dt5/code/src/stage2/neural_ode.py}{neural ODE baseline}.
-
-\paragraph{Metric and results.}
-For each configuration $s$, the relative parameter error is
-\[
-\operatorname{RelErr}_s
-=
-100\,
-\frac{
-\|\widehat\theta_s-\theta_{\mathrm{ref},s}\|_2
-}{
-\|\theta_{\mathrm{ref},s}\|_2
-}.
-\]
-
-\begin{table}[htbp]
-\centering
-\caption{HVAC parameter errors relative to the Stage 1 reference vector (\%).}
-\label{tab:hvac-dml-seed}
-\small
-\begin{tabular}{r r r r r r}
-\toprule
-Configuration & Heating rows & Days & Iterative DML & Single-step DML & Neural ODE (MSE)\\
-\midrule
-20261130 & 46,040 & 7  & 5.91  & 47.09 & 78.36\\
-20261201 & 44,526 & 7  & 4.74  & 61.05 & 79.33\\
-20261203 & 70,928 & 14 & 11.84 & 20.06 & 70.18\\
-20261204 & 65,433 & 14 & 21.68 & 48.34 & 75.09\\
-20261205 & 79,970 & 21 & 5.74  & 78.95 & 69.38\\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\begin{table}[htbp]
-\centering
-\caption{Summary across the five HVAC configurations (\%).}
-\label{tab:hvac-dml-summary}
-\small
-\begin{tabular}{l r r r r}
-\toprule
-Method & Mean & Sample SD & Median & Range\\
-\midrule
-Iterative DML    & 9.98  & 7.11  & 5.91  & 4.74--21.68\\
-Single-step DML  & 51.10 & 21.57 & 48.34 & 20.06--78.95\\
-Neural ODE (MSE)   & 74.47 & 4.57  & 75.09 & 69.38--79.33\\
-\bottomrule
-\end{tabular}
-\end{table}
-
-Iterative DML has the smallest relative error in all five
-configurations. Its mean relative error is 9.98\%, compared with
-51.10\% for single-step DML and 74.47\% for the neural ODE baseline.
-
-
+\input{paper/experiments}
 
 \appendix
 
@@ -2276,7 +2027,7 @@ N^{-1/2}\Delta t_N^{3/2}
 
 This completes the proof.
 
-\subsection{Bound of $R_{t}^{(1)}$}
+\subsection{\texorpdfstring{Bound for $R_{t}^{(1)}$}{First score remainder}}
 
 We first establish bounds for the left-point
 discretization error $R_s$.
@@ -2691,7 +2442,7 @@ for $R_{t}^{(1)}$.
     This completes the proof.
 \end{proof}
 
-\subsection{Bound of $R_{t}^{(2)}$}
+\subsection{\texorpdfstring{Bound for $R_{t}^{(2)}$}{Second score remainder}}
 
 We first establish an identity for the population score
 error induced by nuisance estimation.
@@ -3072,7 +2823,7 @@ We now establish a uniform bound for $R_{t}^{(2)}$.
     This proves both assertions.
 \end{proof}
 
-\subsection{Bound of $\|\mathcal{E}_{M,t}\|_2$}
+\subsection{\texorpdfstring{Bound for $\|\mathcal{E}_{M,t}\|_2$}{Gauss-Newton matrix error}}
 
 We first establish an identity for the population
 error induced by nuisance estimation in $m$.
@@ -3374,7 +3125,7 @@ bound for the matrix estimation error.
     This completes the proof.
 \end{proof}
 
-\subsection{Bound of $\|\mathcal R_J\|_2$}
+\subsection{\texorpdfstring{Bound for $\|\mathcal R_J\|_2$}{Jacobian remainder}}
 
 \begin{lemma}
     \label{lemma:bound of R J}
@@ -3480,7 +3231,7 @@ bound for the matrix estimation error.
     This proves the claim.
 \end{proof}
 
-\subsection{Bound of $\mathcal E_{drift}$}
+\subsection{\texorpdfstring{Bound for $\mathcal E_{drift}$}{Drift error}}
 
 Recall that
 \[
@@ -3937,7 +3688,7 @@ $\mathcal E_{\mathrm{drift},t}$.
     proves the result.
 \end{proof}
 
-\subsection{Refined Bound of $R_{t+1}^{(1)}-R_{t}^{(1)}$}
+\subsection{\texorpdfstring{Refined bound for $R_{t+1}^{(1)}-R_{t}^{(1)}$}{Change in the first score remainder}}
 
 We establish a refined empirical process bound
 for the difference between two consecutive scores.
@@ -4502,7 +4253,7 @@ $\mathcal F_{3,N}$.
 
 \end{proof}
 
-\subsection{Bound of $e_T$}
+\subsection{\texorpdfstring{Bound for $e_T$}{Terminal parameter error}}
 
 Under Assumptions~\ref{assumption:process-regularity} and \ref{assumption:statistical-regularity},
 \[
@@ -5482,7 +5233,8 @@ O_P(N^{-1/2}\Delta t_N^{-1/2}).
 This completes the proof.
 \end{proof}
 
-\section{Proof of Theorem \ref{theorem:theta-asymptotic-normality}}
+\section{Proof of Theorem~\ref{theorem:theta-asymptotic-normality}}
+\label{app:normal-proof}
 \label{appendix:proof of theta asymptotic normality}
 
 \begin{proof}
@@ -5773,7 +5525,7 @@ has the same distribution. Therefore, by Slutsky's theorem,
 This completes the proof.
 \end{proof}
 
-\section{Lemma for Theta convergence}
+\section{Supporting lemmas for asymptotic normality}
 
 \begin{lemma}[Score moments and normalization]
 \label{lemma:theta-score-moments}
@@ -6743,58 +6495,10 @@ finite time interval. Thus the semimartingale condition holds. The
 processes $D$ and $Z$ may have nonzero diffusion coefficients; their
 paths need not be differentiable.
 
+\clearpage
+\input{risk-main}
 \input{risk-proof}
-\section{Numerical implementation details}
-\label{appendix:numerical-details}
-
-\subsection{Scalar-SDE Monte Carlo study}
-
-For both iterative DML and the localized frozen-nuisance comparator, the
-conditional-expectation regressions use a feed-forward neural network with
-two hidden layers of width 64 and SiLU activations. Inputs and targets are
-standardized using the corresponding training block. The network is trained
-with AdamW, learning rate $10^{-3}$, weight decay $10^{-4}$, and batch size
-256, for at most 100 epochs with patience 15; gradient norms are clipped at
-10. The two nuisance targets are fitted separately. Iterative DML refits
-these networks at every parameter update, whereas the localized comparator
-fits them once at its pilot value and keeps them fixed.
-
-For the localized comparator, the pilot is obtained by profiling an additive
-cubic-spline regression in the two start-point covariates, using six knots
-and an intercept. A fixed 101-point grid over $[0.1,8]$ is followed by bounded
-scalar optimization around the best grid point. The training trajectory is divided chronologically: its first half,
-separated by an embargo, supplies the pilot; the second half supplies the
-nuisance block, whose final 20\% is reserved for validation with another
-embargo before it. The opposite trajectory is held out for evaluation, and
-the roles are then swapped. The embargo length is
-$\lceil 1/\Delta t_N\rceil$ observations, corresponding to one
-simulation-time unit. These settings define the implementation
-reported in Section~\ref{sec:experiment-scalar}.
-
-\subsection{HVAC study}
-
-The HVAC nuisance learner represents each input history as a sequence of
-14-dimensional tokens. A linear layer maps the tokens to dimension 128,
-followed by a four-layer Transformer encoder with eight attention heads,
-feed-forward dimension 512, GELU activation, and dropout 0.1. A learned
-attention query pools the encoded sequence; layer normalization and a
-128--128 GELU output head produce the nuisance predictions. The output layer
-is set to eight components for the response increment and seven structural
-regressors. The reported configuration uses at most 12 epochs, patience 3,
-batch size 256, learning rate $1.5\times10^{-4}$, and weight decay $10^{-3}$.
-Validation is performed on a whole day, with a one-hour purge interval.
-
-The neural ODE baseline uses a background multilayer perceptron with
-12 inputs, two hidden layers of width 128, GELU activations, and one output.
-It jointly estimates the seven structural coefficients and the background
-component using trajectory prediction error on nonoverlapping 300-second
-windows. The thermal trajectory is propagated at five-second intervals by
-the explicit trapezoidal (Heun) rule. AdamW uses learning rates $10^{-2}$
-for the structural coefficients and $3\times10^{-4}$ for the background
-network, with batch size 64 and at most 150 epochs. The validation patience
-is 20 epochs. In the reported runs, all five fits reached the epoch cap;
-therefore convergence of the optimizer is not established.
-
+\clearpage
 
 \bibliographystyle{plainnat}
 \bibliography{main}

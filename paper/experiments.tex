@@ -1,0 +1,268 @@
+\section{Numerical experiments}
+\label{sec:experiments}
+
+In the simulations, we know the true parameter and can measure estimation
+error directly. In the building simulator, we estimate reference coefficients
+from controlled heating experiments. Each method estimates the coefficients from thermostat
+data. We compare these estimates with the reference and test how well
+they predict temperature changes in new experiments.
+
+\subsection{Simulation designs}
+Each simulated data set is one path. We use the same path for all methods
+in a comparison. The scalar parameter is $\theta_0=2$ and the common
+starting value is $1.2$ unless stated otherwise. We simulate ten internal
+steps per observation and use the left endpoint for estimation. The
+simulations use diffusion scale $0.1$ and a burn-in of at least 20 time
+units.
+
+\paragraph{Tanh models.}
+Write $m=\tanh(Z_1Z_2)$ and $D=am+\tanh(U)$, where $Z_1,Z_2,U$ are
+positions of independent damped Gaussian oscillators. The drift is $f(X;\theta)+g(Z)$, where
+\[
+\begin{aligned}
+ f(X;\theta)&=-Y+\theta D+\tfrac12\tanh(\theta D),\\
+ g(Z)&=0.8m+0.5\exp\{-(Z_1-Z_2)^2\}.
+\end{aligned}
+\]
+The labels Tanh-20 and Tanh-3 give the value of $a$ in $D$.
+For $a=20$, the term shared with $g(Z)$ dominates the independent
+input $\tanh(U)$, making the contributions of $D$ and $Z$ harder to
+separate. We use $N=2000$ for Tanh-20 and $N=5000$ for Tanh-3.
+
+\paragraph{Arrhenius model.}
+Here $\theta$ enters the exponential rate through the temperature
+$300+20\tanh Z_1$. The drift includes the term
+\[
+ f=-4\exp\{-\theta/[0.008314(300+20\tanh Z_1)]\}
+          (0.6Y+0.15Y^3-D).
+\]
+The unknown component is
+\[
+ g(Z)=0.5\tanh\{1.5\sin(2Z_1+Z_2)-1.2\cos(Z_1-2Z_2)\}
+ +0.3\sin(2Z_1Z_2).
+\]
+
+\paragraph{Sampling.}
+The Tanh models and the Arrhenius experiments in
+Sections~\ref{sec:start-study} and~\ref{sec:block-study} use
+$h=0.01(N/2000)^{-0.34}$. The exponent satisfies $1/3<0.34<3/8$,
+so $N^{-3/8}\ll h\ll N^{-1/3}$ as required by the sampling assumptions.
+For the Arrhenius comparison in Section~\ref{sec:accuracy}, we fix
+$N=10000$ and $h\approx0.02893$.
+
+\subsection{Sensitivity to the starting value}
+\label{sec:start-study}
+
+We test whether accounting for the dependence of the nuisance function
+on $\theta$ reduces sensitivity to initialization. At each step the
+regression on $Z_i$ predicts $\Delta Y_i-h f(X_i;\theta)$.
+A change in $\theta$ therefore changes the regression target.
+
+Algorithm~\ref{alg:iterative-dml} estimates how much of the change in
+$h f$ can be predicted from $Z_i$ and subtracts that part when computing
+the update. The comparison method skips this subtraction. Specifically,
+it sets $\hat G_t=0$ in Algorithm~\ref{alg:iterative-dml} and treats the
+fitted regression as fixed during the update. Both methods refit the
+regression at the next value of $\theta$.
+
+On each of 30 Arrhenius paths ($N=20000$), we run each method from
+eight starting values spaced by 0.4 from 0.6 to 3.4. At each update
+we subtract the smallest of the eight estimates from the largest on
+that path. Figure~\ref{fig:diag} plots the median range over paths.
+After five updates it falls from 2.8 to $8.03\times10^{-6}$
+with the nuisance derivative and to 0.101 without it.
+
+\begin{figure}[H]
+\centering\includegraphics[width=.62\linewidth]{paper/generated/diagnostics.pdf}
+\caption{Spread of estimates across eight starting values.}
+\label{fig:diag}
+\end{figure}
+
+\subsection{Why time-block cross-fitting can increase parameter error}
+\label{sec:block-study}
+
+This experiment isolates the cost of using a nuisance fit from a different
+part of the trajectory. If the two halves visit different states, a
+regression trained on one half may predict poorly on the other.
+We hold training size fixed and vary how closely the folds alternate
+in time on 50 Arrhenius paths of 10000 observations each.
+
+\begin{figure}[H]
+\centering\includegraphics[width=.87\linewidth]{paper/generated/folds.pdf}
+\caption{Alternating folds on a 32-observation example. Each cell is one observation.}
+\label{fig:folds}
+\end{figure}
+
+Figure~\ref{fig:folds} illustrates the rule. Every $L$ observations we
+switch folds. In the experiment $L=5000$ gives two consecutive halves
+and $L=1$ gives odd and even observations. For a score evaluated on A,
+\emph{two-fold cross-fitting (CF)} trains on B and the \emph{same-fold}
+control trains on A. We then swap A and B and pool the scores.
+The \emph{other path} control trains on B of an independent trajectory
+when scoring A, and conversely. All fits use marginal splines and
+24 random Fourier features \citep{rahimi2007} with a ridge penalty
+excluding the intercept.
+
+Figure~\ref{fig:blocks} shows the proposed \emph{iterative DML (No CF)}
+as a dashed line. It fits and evaluates on all 10000 observations,
+giving 4.77\% relative RMSE. Table~\ref{tab:blocks} reports the three
+comparisons with 5000 training observations per fit.
+
+\begin{figure}[H]
+\centering\includegraphics[width=.74\linewidth]{paper/generated/blocks.pdf}
+\caption{Parameter error as the two folds alternate more frequently.}
+\label{fig:blocks}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{Relative parameter RMSE (\%) by block length.}
+\label{tab:blocks}
+\begin{tabular}{rrrrr}\toprule
+Block length $L$ & Blocks & Two-fold CF & Same fold & Other path\\
+\midrule
+\inputrows{paper/generated/blocks}
+\bottomrule\end{tabular}
+\end{table}
+
+For consecutive halves, the same-fold fit gives 7.24\% RMSE and
+cross-fitting gives 23.07\%. Both use 5000 observations per fit.
+Transferring the fit between halves thus raises RMSE by 15.83
+percentage points at a fixed training size.
+
+As $L$ decreases from 5000 to 10, CF error falls at every measured
+step, reaching 4.93\%. At $L=1$ the odd and even folds each span
+almost the entire observation period. Their RMSE of 4.94\% is close to
+the 4.77\% of iterative DML (No CF), even though each regression still
+uses only half the observations. Training on an independent path gives
+errors above 22\% at every block length. These results suggest that
+frequent alternation helps because the two folds visit similar states
+along the same trajectory. Appendix~\ref{sec:split-risk} analyzes this
+mechanism in a scalar example.
+
+\subsection{Parameter estimation across the three models}
+\label{sec:accuracy}
+
+We compare estimates of $\theta_0=2$ on 50 independent paths per model.
+Each method sees the same paths. Table~\ref{tab:accuracy} reports
+relative RMSE, the root mean squared error divided by $\theta_0$ and
+expressed as a percentage.
+
+\paragraph{Estimation criteria.}
+Joint NN minimizes the mean squared error (MSE) of the drift prediction
+$f(X_i;\theta)+g(Z_i)$ against $\Delta Y_i/h$, updating $\theta$ and
+the network weights for $g$ together. Physics only minimizes the same
+loss with $g=0$. The other comparisons use series profiling
+\citep{linie2008}, sieve minimum distance \citep{chenpouzo2012}
+and additive backfitting \citep{buja1989}.
+The first two rows of Table~\ref{tab:accuracy} show how adding
+an $L_2$ penalty to the nuisance networks affects iterative DML.
+
+\begin{table}[H]
+\centering\small
+\caption{Relative parameter RMSE (\%) on new trajectories.}
+\label{tab:accuracy}
+\begin{tabular}{lrrr}\toprule
+Method & Tanh-20 & Tanh-3 & Arrhenius\\\midrule
+\inputrows{paper/generated/accuracy}
+\bottomrule\end{tabular}
+\end{table}
+
+\paragraph{Effect of regularization.}
+Without the extra penalty, iterative DML has lower RMSE than series
+profiling and sieve minimum distance in all three models. Adding the
+penalty barely changes Tanh-20 error (2.27\% to 2.26\%). It lowers
+Tanh-3 error from 2.00\% to 1.81\% but raises Arrhenius error from
+2.31\% to 4.75\%.
+
+\paragraph{Joint NN is sensitive to initialization in Tanh-20.}
+Since $Z$ predicts much of $D$, the network can partly compensate for
+an error in $\theta$ by changing its estimate of $g$. At 300 epochs,
+initializing $\theta$ at the physics-only estimate instead of 1.2
+reduces Joint NN error from 19.46\% to 1.96\%. With the same change,
+Tanh-3 error moves from 1.66\% to 1.74\% and Arrhenius error from
+2.08\% to 2.05\%. In these two models Joint NN has lower RMSE than
+iterative DML without the extra penalty from either start.
+
+\paragraph{Confidence interval coverage.}
+For terminal residuals $r_i$ and their fitted derivatives $A_i$,
+we form approximate 95\% intervals
+\[
+ \hat\theta_T\ \pm\ 1.96\,\frac{\sqrt{\sum_i r_i^2 A_i^2}}{\sum_i A_i^2}.
+\]
+For the first row of Table~\ref{tab:accuracy}, coverage is 88\% in
+Tanh-20, 92\% in Tanh-3 and 80\% in Arrhenius. With the extra penalty,
+these rates are 76\%, 92\% and 38\%. Thus even in Tanh-20, where
+regularization barely changes RMSE, coverage drops by 12 percentage
+points. The Gaussian limit alone does not establish consistency of
+the fitted standard error.
+
+\subsection{Predicting the effect of heating interventions}
+Across all five building configurations, iterative DML with three
+history points predicts the cumulative
+temperature response more accurately than spline profiling. The spline
+estimates are closer to the reference coefficients in all five cases
+(Figure~\ref{fig:building}).
+
+We use the BESTEST Air case in the Building Optimization Testing
+Framework \citep{blum2021,ashrae2020standard140}. Let $Y_t$ denote room
+temperature and $Q_t=\dot m_t c_p(T_{\rm sup,t}-Y_t)$ the heating input.
+We model the drift as $\beta_Q Q_t+\sum_{j=1}^6\theta_j X_{jt}+g(Z_t)$,
+where the six inputs average past heating over adjacent lag windows
+with endpoints $0,1,2,5,10,20,30$ minutes. We use five-second left
+endpoints.
+
+\paragraph{Reference coefficients.}
+For each configuration we pair simulations that share initial conditions
+and weather but receive different heating inputs. Within each of ten
+environments we regress the difference in temperature increments on
+the differences in the seven heating inputs by least squares without
+an intercept. Averaging the ten coefficient vectors gives a reference
+for evaluation. Each method estimates the coefficients separately
+from observations under thermostat control.
+
+\paragraph{Estimators.}
+We compare iterative DML with ordinary least squares on the heating
+inputs, spline profiling and forest partialling out. For iterative
+DML we fit the nuisance functions with multilayer perceptrons using
+covariates measured now, 10 minutes ago and 30 minutes ago. We use
+ten Gauss--Newton updates. Because the thermostat reacts to room
+temperature, we evaluate this application empirically without assuming
+that the path independence condition in \eqref{eq:path-independence} holds.
+
+\paragraph{Evaluation metrics.}
+Table~\ref{tab:hvac} reports averages over five configurations.
+The reference error is the Euclidean distance to the reference vector
+divided by its norm. The remaining columns give prediction RMSE in
+millikelvin (mK) for five-second temperature changes under thermostat
+control, differences between paired changes, and the cumulative
+temperature response over each intervention.
+
+\begin{table}[H]
+\centering\small
+\caption{Calibration and prediction errors across five configurations.}
+\label{tab:hvac}
+\begin{tabular}{lrrrr}\toprule
+Method & Reference (\%) & Natural & Paired & Cumulative\\\midrule
+\inputrows{paper/generated/hvac}
+\bottomrule\end{tabular}
+\end{table}
+
+\paragraph{Prediction of cumulative temperature change.}
+Iterative DML gives the lowest mean cumulative RMSE among the methods in
+Table~\ref{tab:hvac} (29.48~mK), followed by ordinary least squares
+(38.32~mK). Spline profiling gives the smallest reference error
+(8.07\%), yet its cumulative RMSE is 80.18~mK.
+
+\begin{figure}[H]
+\centering\includegraphics[width=.94\linewidth]{paper/generated/building.pdf}
+\caption{Coefficient and response errors by building configuration.}
+\label{fig:building}
+\end{figure}
+
+An intervention changes several heating inputs together. Errors in
+their coefficients can offset one another in the predicted temperature
+change, even though each adds to the distance from the reference.
+The five configurations share weather and evaluation data, so the
+comparison describes performance under these particular conditions.
+\clearpage

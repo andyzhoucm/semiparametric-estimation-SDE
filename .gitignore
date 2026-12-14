@@ -14,5 +14,11 @@ build/
 !/results/analysis/
 !/results/pilots/
 !/results/README.md
+!/results/protocols.md
 runs/
 /results/formal/*/
+
+!/paper/generated/*.pdf
+!/results/confirmation/
+*.xdv
+!/paper/iterative-dml.pdf

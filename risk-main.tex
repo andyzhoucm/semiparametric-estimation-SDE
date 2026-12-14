@@ -1,6 +1,7 @@
-\section{When separating observations increases estimation error}
+\section{When cross-fitting increases estimation error on a single path}
 \label{sec:split-risk}
 
+\subsection{Risk at a fixed training size}
 We compare parameter risks in a scalar diffusion using the same
 left-point residuals as Algorithm~\ref{alg:iterative-dml}. These
 finite-sample comparisons do not invoke the asymptotic theorems.
@@ -93,7 +94,7 @@ Table~\ref{tab:phase-risk} evaluates the limiting expressions in
 Appendix~\ref{app:risk}. Each entry is the square root of an
 integrated squared slope error, in parameter units. These are
 phase integrals for the example. They are separate from the
-Monte Carlo results in Section~\ref{sec:experiments}.
+paired Monte Carlo results in Section~\ref{sec:block-study}.
 \begin{table}[htbp]
 \centering
 \caption{Illustrative limiting RMSE with two folds and a missing
@@ -111,4 +112,3 @@ Odd/even & 0.00411 & 0.00411 & 0.07473\\
 \bottomrule
 \end{tabular}
 \end{table}
-
