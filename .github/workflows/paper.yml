@@ -4,6 +4,9 @@ permissions:
   contents: read
 jobs:
   verify:
+    defaults:
+      run:
+        working-directory: code
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -11,9 +14,8 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
-          cache-dependency-path: envs/paper.txt
+          cache-dependency-path: code/envs/paper.txt
       - run: python -m pip install -r envs/paper.txt
       - run: python tools/reproduce.py
-      - run: git diff --exit-code -- 'paper/generated/*.tex'
       - run: python check-risk.py
       - run: python tools/check_paper.py

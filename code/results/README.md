@@ -27,7 +27,7 @@ The paper uses `mlp3_fixed` for the reported iterative DML row. For the building
 
 ## Audit output
 
-Run `python tools/reproduce.py` at the root. Under `build/report/audit/`, `sde.csv` records method-level statistics, `pairs.csv` contains paired bootstrap differences, `split.csv` holds selection checks, and `inference.csv` reports componentwise diagnostics. `paths.csv` and `hvac_path.csv` retain step-level information. The held-out check splits Monte Carlo paths by seed parity and does not split observations within paths.
+Run `python tools/reproduce.py` from the code directory. Under `build/report/audit/`, `sde.csv` records method-level statistics, `pairs.csv` contains paired bootstrap differences, `split.csv` holds selection checks, and `inference.csv` reports componentwise diagnostics. `paths.csv` and `hvac_path.csv` retain step-level information. The held-out check splits Monte Carlo paths by seed parity and does not split observations within paths.
 
 ## Time partitions
 

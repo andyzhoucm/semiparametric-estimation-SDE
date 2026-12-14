@@ -1,6 +1,6 @@
 # SDE confirmation runs
 
-Use a Linux shell from the repository root with Python 3.11 or 3.12. Install [training requirements](../requirements.txt) and use a CUDA-enabled PyTorch build for the full experiment. The SDE runner needs no building workspace.
+Use a Linux shell from the code directory with Python 3.11 or 3.12. Install [training requirements](../requirements.txt) and use a CUDA-enabled PyTorch build for the full experiment. The SDE runner needs no building workspace.
 
 ```sh
 python -m pip install -r requirements.txt

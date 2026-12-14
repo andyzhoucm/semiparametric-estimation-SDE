@@ -16,7 +16,8 @@ root = Path(__file__).resolve().parents[1]
 os.chdir(root)
 run = root / "build/report"
 run.mkdir(exist_ok=True, parents=True)
-assets = root / "paper/generated"
+paper = root.parent / "paper"
+assets = root / "build/exhibits"
 assets.mkdir(exist_ok=True)
 with zipfile.ZipFile("results/confirmation/dml_report.zip") as z:
     assert set(z.namelist()) == set(json.loads(z.read("checksums.json"))["sha256"]) | {
@@ -53,9 +54,15 @@ cases = {
 
 
 def rows(name, data):
-    with (assets / (name + ".tex")).open("w", encoding="utf8", newline="\n") as f:
-        for r in data:
-            print(" & ".join(map(str, r)) + r" \\", file=f)
+    """Export the comparison and check the corresponding manuscript rows."""
+    pd.DataFrame(data).to_csv(assets / (name + ".csv"), index=False, header=False)
+    if name in {"blocks", "accuracy", "hvac"}:
+        source = (paper / "main.tex").read_text(encoding="utf-8")
+        table = source.split(r"\label{tab:" + name + "}", 1)[1]
+        actual = table.split(r"\midrule", 1)[1].split(r"\bottomrule", 1)[0].strip()
+        expected = "\n".join(" & ".join(map(str, row)) + r" \\" for row in data)
+        if actual != expected:
+            raise ValueError(f"Table {name} differs from the archived estimates")
 
 
 # Every two-fold comparison uses 5,000 training intervals per regression.

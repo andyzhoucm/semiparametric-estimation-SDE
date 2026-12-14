@@ -9,16 +9,16 @@ build/
 *.synctex.gz
 *.pdf
 *.fmu
-/results/*
-!/results/formal/
-!/results/analysis/
-!/results/pilots/
-!/results/README.md
-!/results/protocols.md
+/code/results/*
+!/code/results/formal/
+!/code/results/analysis/
+!/code/results/pilots/
+!/code/results/README.md
+!/code/results/protocols.md
 runs/
-/results/formal/*/
+/code/results/formal/*/
 
-!/paper/generated/*.pdf
-!/results/confirmation/
+!/paper/figures/*.pdf
+!/code/results/confirmation/
 *.xdv
 !/paper/iterative-dml.pdf

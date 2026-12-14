@@ -41,7 +41,7 @@ choose the settings.
 
 ## Joint NN
 
-The fixed comparison starts at 1.2 with learning rate 0.01 for the structural parameter. The tuning grid crosses starts of 1.2 and the physics-only estimate with learning rates of 0.01 and 0.03. Each run supplies checkpoints at 100, 300, 1000 and 2200 epochs. See the [full grid](../paper/generated/joint.tex) and [training curves](../paper/generated/budget.pdf).
+The fixed comparison starts at 1.2 with learning rate 0.01 for the structural parameter. The tuning grid crosses starts of 1.2 and the physics-only estimate with learning rates of 0.01 and 0.03. Each run supplies checkpoints at 100, 300, 1000 and 2200 epochs. The reproduction script exports the full grid and training curves to `build/exhibits/`.
 
 ## Other estimators
 
